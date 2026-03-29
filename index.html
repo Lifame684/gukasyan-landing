@@ -1,0 +1,2436 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Гукасян Артём — Веб-разработчик</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --g: #00ff41;
+            --gl: #39ff14;
+            --gd: #003b00;
+            --bg: #0a0a0a;
+            --r: #ff0040;
+            --cy: #00e5ff;
+        }
+
+        html { scroll-behavior: smooth; }
+
+        body {
+            background: var(--bg);
+            color: var(--g);
+            font-family: 'Share Tech Mono', monospace;
+            overflow-x: hidden;
+            cursor: none;
+        }
+
+        a, button, input, textarea, select { cursor: none; }
+
+        #cursor {
+            position: fixed;
+            width: 20px;
+            height: 20px;
+            border: 1.5px solid var(--g);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10001;
+            transition: transform 0.15s ease, opacity 0.15s ease, border-color 0.2s;
+            mix-blend-mode: difference;
+        }
+
+        #cursor-dot {
+            position: fixed;
+            width: 4px;
+            height: 4px;
+            background: var(--g);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10002;
+        }
+
+        #cursor.hover {
+            transform: scale(2);
+            border-color: var(--gl);
+            background: rgba(0, 255, 65, 0.1);
+        }
+
+        #matrix-canvas {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            z-index: 0;
+            opacity: 0.12;
+        }
+
+        .content { position: relative; z-index: 1; }
+
+        /* ===== BOOT SEQUENCE ===== */
+        #boot-screen {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            z-index: 10000;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 60px;
+            font-family: 'Share Tech Mono', monospace;
+            color: var(--g);
+            overflow: hidden;
+        }
+
+        #boot-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.8s ease;
+        }
+
+        #boot-text {
+            font-size: 0.85rem;
+            line-height: 1.8;
+            white-space: pre-wrap;
+            text-shadow: 0 0 5px rgba(0, 255, 65, 0.5);
+        }
+
+        #boot-text .ok { color: #28c840; }
+        #boot-text .warn { color: #febc2e; }
+        #boot-text .err { color: var(--r); }
+
+        .boot-progress {
+            margin-top: 20px;
+            height: 2px;
+            background: rgba(0, 255, 65, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .boot-progress-bar {
+            height: 100%;
+            background: var(--g);
+            box-shadow: 0 0 10px var(--g);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* ===== SCANLINE ===== */
+        .scanline {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.02) 0px,
+                rgba(0, 0, 0, 0.02) 1px,
+                transparent 1px,
+                transparent 3px
+            );
+        }
+
+        .crt-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9998;
+            background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.5) 100%);
+        }
+
+        .crt-flicker {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9997;
+            animation: crt-flicker 0.15s infinite;
+            opacity: 0;
+        }
+
+        @keyframes crt-flicker {
+            0% { opacity: 0.01; background: rgba(0, 255, 65, 0.01); }
+            50% { opacity: 0; }
+            100% { opacity: 0.02; background: rgba(0, 255, 65, 0.02); }
+        }
+
+        /* ===== GLITCH OVERLAY ===== */
+        #glitch-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9990;
+            opacity: 0;
+        }
+
+        #glitch-overlay.active {
+            animation: screen-tear 0.3s steps(2);
+        }
+
+        @keyframes screen-tear {
+            0% { opacity: 0; }
+            10% { opacity: 1; background: rgba(0, 255, 65, 0.03); transform: translateX(-5px) skewX(-1deg); }
+            20% { opacity: 0; transform: translateX(3px); }
+            30% { opacity: 1; background: rgba(255, 0, 64, 0.02); transform: translateX(-2px) skewX(0.5deg); }
+            40% { opacity: 0; }
+            50% { opacity: 1; background: rgba(0, 255, 65, 0.02); transform: translateX(4px) skewX(-0.5deg); }
+            60% { opacity: 0; }
+            70% { opacity: 1; background: rgba(0, 229, 255, 0.02); transform: translateX(-3px); }
+            80% { opacity: 0; }
+            100% { opacity: 0; transform: none; }
+        }
+
+        /* ===== NAVBAR ===== */
+        .navbar {
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            z-index: 1000;
+            background: rgba(0, 0, 0, 0.8);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(0, 255, 65, 0.15);
+            padding: 0 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 60px;
+        }
+
+        .nav-logo {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            font-weight: 900;
+            color: var(--g);
+            text-shadow: 0 0 15px rgba(0, 255, 65, 0.4);
+            letter-spacing: 3px;
+            position: relative;
+        }
+
+        .nav-logo span { color: #fff; }
+
+        .nav-logo::after {
+            content: '_';
+            animation: blink 1s step-end infinite;
+            color: var(--g);
+        }
+
+        @keyframes blink { 50% { opacity: 0; } }
+
+        .nav-menu {
+            display: flex;
+            gap: 5px;
+            list-style: none;
+            align-items: center;
+        }
+
+        .nav-item {
+            position: relative;
+        }
+
+        .nav-link {
+            color: rgba(0, 255, 65, 0.6);
+            text-decoration: none;
+            font-size: 0.8rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            padding: 18px 20px;
+            display: block;
+            transition: all 0.3s ease;
+            position: relative;
+        }
+
+        .nav-link::before {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0;
+            width: 0; height: 1px;
+            background: var(--g);
+            box-shadow: 0 0 8px var(--g);
+            transition: width 0.3s ease;
+        }
+
+        .nav-link:hover {
+            color: var(--g);
+            text-shadow: 0 0 8px rgba(0, 255, 65, 0.5);
+            background: rgba(0, 255, 65, 0.03);
+        }
+
+        .nav-link:hover::before { width: 100%; }
+
+        .nav-link .arrow {
+            display: inline-block;
+            margin-left: 5px;
+            transition: transform 0.3s ease;
+            font-size: 0.6rem;
+        }
+
+        .nav-item:hover .arrow { transform: rotate(180deg); }
+
+        /* ===== DROPDOWN ===== */
+        .dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            min-width: 260px;
+            background: rgba(5, 5, 5, 0.97);
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            border-top: 2px solid var(--g);
+            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(0, 255, 65, 0.05);
+            opacity: 0;
+            visibility: hidden;
+            transform: translateY(-10px);
+            transition: all 0.3s ease;
+            padding: 8px 0;
+        }
+
+        .nav-item:hover .dropdown {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+        }
+
+        .dropdown-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 20px;
+            color: rgba(0, 255, 65, 0.6);
+            text-decoration: none;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+            transition: all 0.2s ease;
+            border-left: 2px solid transparent;
+        }
+
+        .dropdown-item:hover {
+            background: rgba(0, 255, 65, 0.05);
+            color: var(--g);
+            border-left-color: var(--g);
+            padding-left: 25px;
+        }
+
+        .dropdown-icon {
+            width: 28px;
+            height: 28px;
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            flex-shrink: 0;
+        }
+
+        .dropdown-item:hover .dropdown-icon {
+            border-color: var(--g);
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.2);
+        }
+
+        .dropdown-label { flex: 1; }
+        .dropdown-desc {
+            font-size: 0.65rem;
+            color: rgba(0, 255, 65, 0.3);
+            margin-top: 2px;
+        }
+
+        .dropdown-sep {
+            height: 1px;
+            background: rgba(0, 255, 65, 0.08);
+            margin: 5px 15px;
+        }
+
+        /* ===== BURGER ===== */
+        .burger {
+            display: none;
+            flex-direction: column;
+            gap: 5px;
+            background: none;
+            border: 1px solid rgba(0, 255, 65, 0.3);
+            padding: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .burger:hover {
+            border-color: var(--g);
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.2);
+        }
+
+        .burger span {
+            width: 20px;
+            height: 1px;
+            background: var(--g);
+            transition: all 0.3s ease;
+        }
+
+        .burger.active span:nth-child(1) { transform: rotate(45deg) translate(4px, 4px); }
+        .burger.active span:nth-child(2) { opacity: 0; }
+        .burger.active span:nth-child(3) { transform: rotate(-45deg) translate(4px, -4px); }
+
+        .mobile-menu {
+            display: none;
+            position: fixed;
+            top: 60px; left: 0; right: 0; bottom: 0;
+            background: rgba(0, 0, 0, 0.97);
+            z-index: 999;
+            padding: 30px;
+            overflow-y: auto;
+        }
+
+        .mobile-menu.active { display: block; }
+
+        .mobile-menu a {
+            display: block;
+            padding: 15px 0;
+            color: rgba(0, 255, 65, 0.7);
+            text-decoration: none;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            border-bottom: 1px solid rgba(0, 255, 65, 0.08);
+            transition: all 0.3s ease;
+        }
+
+        .mobile-menu a:hover { color: var(--g); padding-left: 10px; }
+
+        /* ===== HERO ===== */
+        .hero {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 100px 40px;
+            position: relative;
+        }
+
+        .hero::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(ellipse at 30% 50%, rgba(0, 255, 65, 0.04) 0%, transparent 60%),
+                radial-gradient(ellipse at 70% 50%, rgba(0, 229, 255, 0.02) 0%, transparent 60%);
+        }
+
+        .hero-content {
+            display: flex;
+            align-items: center;
+            gap: 80px;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        .hero-photo { position: relative; flex-shrink: 0; }
+
+        .hero-photo-wrapper {
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            overflow: hidden;
+            border: 2px solid var(--g);
+            box-shadow: 0 0 40px rgba(0, 255, 65, 0.3), inset 0 0 40px rgba(0, 255, 65, 0.1);
+            position: relative;
+            animation: pulse-border 3s ease-in-out infinite;
+        }
+
+        .hero-photo-wrapper img {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            filter: grayscale(30%) contrast(1.1);
+        }
+
+        .hero-photo-wrapper::before {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, transparent, var(--g), transparent, var(--cy), transparent);
+            z-index: -1;
+            animation: rotate 4s linear infinite;
+        }
+
+        @keyframes rotate { to { transform: rotate(360deg); } }
+        @keyframes pulse-border {
+            0%, 100% { box-shadow: 0 0 40px rgba(0, 255, 65, 0.3), inset 0 0 40px rgba(0, 255, 65, 0.1); }
+            50% { box-shadow: 0 0 60px rgba(0, 255, 65, 0.5), inset 0 0 60px rgba(0, 255, 65, 0.2); }
+        }
+
+        .hero-photo-ring {
+            position: absolute;
+            inset: -15px;
+            border: 1px solid rgba(0, 255, 65, 0.12);
+            border-radius: 50%;
+            animation: pulse-ring 3s ease-out infinite;
+        }
+
+        .hero-photo-ring:nth-child(2) { inset: -30px; animation-delay: 1s; }
+        .hero-photo-ring:nth-child(3) { inset: -45px; animation-delay: 2s; }
+
+        @keyframes pulse-ring {
+            0% { opacity: 0; transform: scale(0.8); }
+            50% { opacity: 1; }
+            100% { opacity: 0; transform: scale(1.2); }
+        }
+
+        .hero-text { flex: 1; }
+
+        .hero-subtitle {
+            font-size: 0.8rem;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            color: rgba(0, 255, 65, 0.5);
+            margin-bottom: 20px;
+        }
+
+        .hero-name {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 3.5rem;
+            font-weight: 900;
+            line-height: 1.1;
+            margin-bottom: 5px;
+            position: relative;
+            display: inline-block;
+        }
+
+        .hero-name-main {
+            background: linear-gradient(135deg, #fff 0%, var(--g) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero-name-glitch {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero-name-glitch.r {
+            background: linear-gradient(135deg, var(--r) 0%, transparent 100%);
+            -webkit-background-clip: text;
+            animation: glitch-r 3s infinite linear;
+            clip-path: polygon(0 0, 100% 0, 100% 33%, 0 33%);
+        }
+
+        .hero-name-glitch.b {
+            background: linear-gradient(135deg, var(--cy) 0%, transparent 100%);
+            -webkit-background-clip: text;
+            animation: glitch-b 2.5s infinite linear;
+            clip-path: polygon(0 67%, 100% 67%, 100% 100%, 0 100%);
+        }
+
+        @keyframes glitch-r {
+            0%, 85%, 100% { transform: translate(0); }
+            86% { transform: translate(-5px, -2px); }
+            88% { transform: translate(3px, 1px); }
+            90% { transform: translate(-2px, 2px); }
+            92% { transform: translate(4px, -1px); }
+            94% { transform: translate(0); }
+        }
+
+        @keyframes glitch-b {
+            0%, 80%, 100% { transform: translate(0); }
+            81% { transform: translate(4px, 2px); }
+            83% { transform: translate(-3px, -1px); }
+            85% { transform: translate(5px, 1px); }
+            87% { transform: translate(-2px, -2px); }
+            89% { transform: translate(0); }
+        }
+
+        .hero-lastname {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--g);
+            margin-bottom: 25px;
+            text-shadow: 0 0 30px rgba(0, 255, 65, 0.4);
+        }
+
+        .hero-tagline {
+            font-size: 1rem;
+            color: rgba(0, 255, 65, 0.7);
+            margin-bottom: 30px;
+            line-height: 1.9;
+            max-width: 550px;
+        }
+
+        .hero-tagline .hl { color: var(--gl); text-shadow: 0 0 10px rgba(57, 255, 20, 0.5); }
+
+        .hero-stats { display: flex; gap: 40px; margin-bottom: 35px; }
+
+        .stat-number {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.2rem;
+            font-weight: 900;
+            color: var(--g);
+            text-shadow: 0 0 20px rgba(0, 255, 65, 0.5);
+        }
+
+        .stat-label {
+            font-size: 0.7rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: rgba(0, 255, 65, 0.4);
+            margin-top: 5px;
+        }
+
+        .hero-buttons { display: flex; gap: 20px; }
+
+        .btn {
+            padding: 14px 35px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary {
+            background: var(--g);
+            color: #000;
+            border: none;
+            font-weight: bold;
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.3);
+        }
+
+        .btn-primary:hover {
+            box-shadow: 0 0 50px rgba(0, 255, 65, 0.6);
+            transform: translateY(-2px);
+        }
+
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .btn-primary:hover::before { left: 100%; }
+
+        .btn-outline {
+            background: transparent;
+            color: var(--g);
+            border: 1px solid rgba(0, 255, 65, 0.4);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--g);
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.2), inset 0 0 30px rgba(0, 255, 65, 0.05);
+            text-shadow: 0 0 10px rgba(0, 255, 65, 0.5);
+            transform: translateY(-2px);
+        }
+
+        /* ===== SECTION COMMON ===== */
+        .section {
+            padding: 120px 40px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .section-header { text-align: center; margin-bottom: 80px; }
+
+        .section-label {
+            font-size: 0.75rem;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+            color: rgba(0, 255, 65, 0.3);
+            margin-bottom: 15px;
+        }
+
+        .section-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: var(--g);
+            text-shadow: 0 0 30px rgba(0, 255, 65, 0.3);
+        }
+
+        .section-title span { color: #fff; }
+
+        .section-line {
+            width: 60px;
+            height: 2px;
+            background: var(--g);
+            box-shadow: 0 0 10px var(--g);
+            margin: 25px auto 0;
+        }
+
+        /* ===== INTERACTIVE TERMINAL ===== */
+        .console-section { padding: 100px 40px; }
+
+        .console-wrapper {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        .console-container {
+            background: rgba(0, 0, 0, 0.85);
+            border: 1px solid rgba(0, 255, 65, 0.2);
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow:
+                0 0 60px rgba(0, 255, 65, 0.08),
+                0 20px 60px rgba(0, 0, 0, 0.5),
+                inset 0 0 60px rgba(0, 0, 0, 0.3);
+            position: relative;
+        }
+
+        .console-container::before {
+            content: '';
+            position: absolute;
+            top: -1px; left: 20%;
+            width: 60%; height: 1px;
+            background: linear-gradient(90deg, transparent, var(--g), transparent);
+        }
+
+        .console-header {
+            background: rgba(0, 255, 65, 0.06);
+            padding: 12px 18px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            border-bottom: 1px solid rgba(0, 255, 65, 0.1);
+        }
+
+        .console-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        .console-dot.r { background: #ff5f57; }
+        .console-dot.y { background: #febc2e; }
+        .console-dot.gn { background: #28c840; }
+
+        .console-header:hover .console-dot.r { background: #ff3b30; }
+        .console-header:hover .console-dot.y { background: #ffcc00; }
+        .console-header:hover .console-dot.gn { background: #34c759; }
+
+        .console-tabs {
+            display: flex;
+            gap: 0;
+            margin-left: 20px;
+        }
+
+        .console-tab {
+            padding: 5px 15px;
+            font-size: 0.7rem;
+            color: rgba(0, 255, 65, 0.4);
+            letter-spacing: 1px;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .console-tab.active {
+            color: var(--g);
+            border-bottom-color: var(--g);
+        }
+
+        .console-tab:hover { color: var(--g); }
+
+        .console-title {
+            margin-left: auto;
+            font-size: 0.65rem;
+            color: rgba(0, 255, 65, 0.3);
+            letter-spacing: 2px;
+        }
+
+        .console-body {
+            padding: 20px;
+            min-height: 400px;
+            max-height: 500px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            line-height: 1.7;
+            scroll-behavior: smooth;
+        }
+
+        .console-body::-webkit-scrollbar { width: 4px; }
+        .console-body::-webkit-scrollbar-track { background: rgba(0, 255, 65, 0.03); }
+        .console-body::-webkit-scrollbar-thumb { background: rgba(0, 255, 65, 0.2); border-radius: 2px; }
+
+        .console-line { display: flex; gap: 8px; margin-bottom: 4px; }
+        .console-prompt { color: var(--g); white-space: nowrap; }
+        .console-cmd { color: rgba(0, 255, 65, 0.8); }
+        .console-output { color: rgba(0, 255, 65, 0.5); padding-left: 20px; white-space: pre-wrap; }
+        .console-output .cyan { color: var(--cy); }
+        .console-output .white { color: #fff; }
+        .console-output .green { color: var(--gl); }
+        .console-output .red { color: var(--r); }
+        .console-output .dim { color: rgba(0, 255, 65, 0.3); }
+
+        .console-input-line {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            margin-top: 8px;
+        }
+
+        .console-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: var(--g);
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            outline: none;
+            caret-color: var(--g);
+        }
+
+        .console-status {
+            padding: 8px 18px;
+            border-top: 1px solid rgba(0, 255, 65, 0.08);
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            color: rgba(0, 255, 65, 0.25);
+        }
+
+        .console-status-bar {
+            display: flex;
+            gap: 5px;
+        }
+
+        .status-block {
+            width: 8px;
+            height: 8px;
+            background: var(--g);
+            opacity: 0.3;
+            animation: status-blink 2s ease infinite;
+        }
+
+        .status-block:nth-child(2) { animation-delay: 0.3s; }
+        .status-block:nth-child(3) { animation-delay: 0.6s; }
+        .status-block:nth-child(4) { animation-delay: 0.9s; }
+
+        @keyframes status-blink {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 0.8; }
+        }
+
+        /* ===== SERVICES ===== */
+        .services-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 25px;
+        }
+
+        .service-card {
+            background: rgba(0, 255, 65, 0.02);
+            border: 1px solid rgba(0, 255, 65, 0.08);
+            padding: 35px 28px;
+            position: relative;
+            transition: all 0.4s ease;
+            overflow: hidden;
+        }
+
+        .service-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--g), transparent);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .service-card::after {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(0, 255, 65, 0.03), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .service-card:hover {
+            border-color: rgba(0, 255, 65, 0.3);
+            background: rgba(0, 255, 65, 0.05);
+            transform: translateY(-5px);
+            box-shadow: 0 20px 60px rgba(0, 255, 65, 0.08);
+        }
+
+        .service-card:hover::before { opacity: 1; }
+        .service-card:hover::after { left: 100%; }
+
+        .service-icon { font-size: 2rem; margin-bottom: 20px; display: block; }
+
+        .service-number {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.65rem;
+            color: rgba(0, 255, 65, 0.15);
+            letter-spacing: 3px;
+            margin-bottom: 12px;
+        }
+
+        .service-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            color: var(--g);
+            margin-bottom: 12px;
+            font-weight: 700;
+        }
+
+        .service-desc {
+            color: rgba(0, 255, 65, 0.45);
+            font-size: 0.8rem;
+            line-height: 1.8;
+        }
+
+        .service-tags {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 15px;
+        }
+
+        .service-tag {
+            font-size: 0.6rem;
+            padding: 3px 10px;
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            color: rgba(0, 255, 65, 0.4);
+            letter-spacing: 1px;
+            transition: all 0.3s;
+        }
+
+        .service-card:hover .service-tag {
+            border-color: rgba(0, 255, 65, 0.3);
+            color: rgba(0, 255, 65, 0.7);
+        }
+
+        /* ===== SKILLS ===== */
+        .skills-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+        }
+
+        .skill-item {
+            background: rgba(0, 255, 65, 0.02);
+            border: 1px solid rgba(0, 255, 65, 0.08);
+            padding: 25px 20px;
+            text-align: center;
+            transition: all 0.4s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .skill-item::before {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0;
+            width: 0; height: 2px;
+            background: var(--g);
+            transition: width 0.4s ease;
+        }
+
+        .skill-item:hover {
+            border-color: rgba(0, 255, 65, 0.3);
+            background: rgba(0, 255, 65, 0.05);
+            transform: translateY(-3px);
+        }
+
+        .skill-item:hover::before { width: 100%; }
+
+        .skill-icon { font-size: 1.8rem; margin-bottom: 12px; display: block; }
+
+        .skill-name {
+            font-size: 0.75rem;
+            color: var(--g);
+            letter-spacing: 1px;
+        }
+
+        .skill-bar {
+            margin-top: 10px;
+            height: 2px;
+            background: rgba(0, 255, 65, 0.1);
+            overflow: hidden;
+        }
+
+        .skill-bar-fill {
+            height: 100%;
+            background: var(--g);
+            box-shadow: 0 0 5px var(--g);
+            width: 0%;
+            transition: width 1.5s ease;
+        }
+
+        /* ===== PROCESS ===== */
+        .process-steps {
+            display: flex;
+            gap: 0;
+            position: relative;
+        }
+
+        .process-steps::before {
+            content: '';
+            position: absolute;
+            top: 40px;
+            left: 10%; right: 10%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, rgba(0, 255, 65, 0.3), transparent);
+        }
+
+        .process-step {
+            flex: 1;
+            text-align: center;
+            padding: 0 20px;
+            position: relative;
+        }
+
+        .step-number {
+            width: 80px; height: 80px;
+            border: 1px solid rgba(0, 255, 65, 0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 25px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.4rem;
+            font-weight: 900;
+            color: var(--g);
+            background: var(--bg);
+            position: relative;
+            z-index: 2;
+            transition: all 0.4s ease;
+        }
+
+        .process-step:hover .step-number {
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.3);
+            border-color: var(--g);
+            transform: scale(1.1);
+        }
+
+        .step-title {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.85rem;
+            color: var(--g);
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .step-desc {
+            font-size: 0.78rem;
+            color: rgba(0, 255, 65, 0.45);
+            line-height: 1.7;
+        }
+
+        /* ===== ACCORDION / FAQ ===== */
+        .faq-list { max-width: 800px; margin: 0 auto; }
+
+        .faq-item {
+            border: 1px solid rgba(0, 255, 65, 0.08);
+            margin-bottom: 10px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .faq-item:hover { border-color: rgba(0, 255, 65, 0.2); }
+
+        .faq-item.active { border-color: rgba(0, 255, 65, 0.3); }
+
+        .faq-question {
+            padding: 20px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(0, 255, 65, 0.02);
+        }
+
+        .faq-question:hover { background: rgba(0, 255, 65, 0.05); }
+
+        .faq-q-text {
+            font-size: 0.85rem;
+            color: var(--g);
+            letter-spacing: 1px;
+        }
+
+        .faq-toggle {
+            width: 24px; height: 24px;
+            border: 1px solid rgba(0, 255, 65, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            color: var(--g);
+            transition: all 0.3s;
+            flex-shrink: 0;
+        }
+
+        .faq-item.active .faq-toggle {
+            transform: rotate(45deg);
+            border-color: var(--g);
+            box-shadow: 0 0 10px rgba(0, 255, 65, 0.3);
+        }
+
+        .faq-answer {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height 0.4s ease, padding 0.4s ease;
+        }
+
+        .faq-item.active .faq-answer { max-height: 200px; }
+
+        .faq-answer-inner {
+            padding: 0 25px 20px;
+            color: rgba(0, 255, 65, 0.5);
+            font-size: 0.82rem;
+            line-height: 1.8;
+        }
+
+        /* ===== CONTACT ===== */
+        .contact-wrapper {
+            display: flex;
+            gap: 60px;
+            align-items: flex-start;
+        }
+
+        .contact-info { flex: 1; }
+
+        .contact-item {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            padding: 20px 0;
+            border-bottom: 1px solid rgba(0, 255, 65, 0.06);
+            transition: all 0.3s;
+        }
+
+        .contact-item:hover { padding-left: 10px; }
+
+        .contact-icon-box {
+            width: 48px; height: 48px;
+            border: 1px solid rgba(0, 255, 65, 0.15);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+            transition: all 0.3s ease;
+        }
+
+        .contact-item:hover .contact-icon-box {
+            border-color: var(--g);
+            box-shadow: 0 0 20px rgba(0, 255, 65, 0.2);
+        }
+
+        .contact-label {
+            font-size: 0.65rem;
+            color: rgba(0, 255, 65, 0.35);
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .contact-value { color: var(--g); font-size: 0.95rem; }
+        .contact-value a { color: var(--g); text-decoration: none; transition: all 0.3s ease; }
+        .contact-value a:hover { text-shadow: 0 0 10px rgba(0, 255, 65, 0.5); }
+
+        .contact-form { flex: 1; }
+
+        .form-group { margin-bottom: 18px; }
+
+        .form-label {
+            display: block;
+            font-size: 0.65rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: rgba(0, 255, 65, 0.35);
+            margin-bottom: 8px;
+        }
+
+        .form-input,
+        .form-textarea {
+            width: 100%;
+            background: rgba(0, 255, 65, 0.02);
+            border: 1px solid rgba(0, 255, 65, 0.1);
+            color: var(--g);
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            padding: 14px 18px;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .form-input:focus,
+        .form-textarea:focus {
+            border-color: var(--g);
+            box-shadow: 0 0 25px rgba(0, 255, 65, 0.08);
+            background: rgba(0, 255, 65, 0.03);
+        }
+
+        .form-input::placeholder,
+        .form-textarea::placeholder { color: rgba(0, 255, 65, 0.15); }
+        .form-textarea { resize: vertical; min-height: 120px; }
+
+        .btn-submit {
+            width: 100%;
+            padding: 16px;
+            background: var(--g);
+            color: #000;
+            border: none;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 30px rgba(0, 255, 65, 0.2);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-submit:hover {
+            box-shadow: 0 0 50px rgba(0, 255, 65, 0.4);
+            transform: translateY(-2px);
+        }
+
+        .btn-submit::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.6s ease;
+        }
+
+        .btn-submit:hover::before { left: 100%; }
+
+        /* ===== FOOTER ===== */
+        .footer {
+            text-align: center;
+            padding: 40px;
+            border-top: 1px solid rgba(0, 255, 65, 0.08);
+            margin-top: 80px;
+        }
+
+        .footer-text {
+            color: rgba(0, 255, 65, 0.25);
+            font-size: 0.75rem;
+            letter-spacing: 2px;
+        }
+
+        .footer-text .heart {
+            color: var(--g);
+            display: inline-block;
+            animation: heartbeat 1.5s ease-in-out infinite;
+        }
+
+        @keyframes heartbeat {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+        }
+
+        /* ===== DATA STREAM DECORATION ===== */
+        .data-stream {
+            position: absolute;
+            top: 0; right: 0;
+            width: 200px;
+            font-size: 0.55rem;
+            color: rgba(0, 255, 65, 0.06);
+            line-height: 1.4;
+            word-break: break-all;
+            pointer-events: none;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        /* ===== FLOATING PARTICLES ===== */
+        #particles-canvas {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* ===== HEXAGON GRID ===== */
+        .hex-grid {
+            position: absolute;
+            top: 50%;
+            right: -50px;
+            transform: translateY(-50%);
+            opacity: 0.03;
+            pointer-events: none;
+        }
+
+        /* ===== ANIMATIONS ===== */
+        .fade-in {
+            opacity: 0;
+            transform: translateY(30px);
+            transition: all 0.8s ease;
+        }
+
+        .fade-in.visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .typewriter {
+            overflow: hidden;
+            white-space: nowrap;
+            border-right: 2px solid var(--g);
+            animation: typing 3s steps(40) forwards, blink-caret 0.75s step-end infinite;
+            width: 0;
+        }
+
+        @keyframes typing { from { width: 0 } to { width: 100% } }
+        @keyframes blink-caret { 50% { border-color: transparent; } }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 1024px) {
+            .services-grid { grid-template-columns: repeat(2, 1fr); }
+            .skills-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        @media (max-width: 768px) {
+            body { cursor: auto; }
+            a, button, input, textarea, select { cursor: auto; }
+            #cursor, #cursor-dot { display: none; }
+
+            .hero-content { flex-direction: column; text-align: center; }
+            .hero-tagline { max-width: 100%; }
+            .hero-stats { justify-content: center; }
+            .hero-buttons { justify-content: center; flex-wrap: wrap; }
+            .hero-name { font-size: 2.4rem; }
+            .hero-lastname { font-size: 1.5rem; }
+            .hero-photo-wrapper { width: 220px; height: 220px; }
+
+            .nav-menu { display: none; }
+            .burger { display: flex; }
+
+            .services-grid { grid-template-columns: 1fr; }
+            .skills-grid { grid-template-columns: repeat(2, 1fr); }
+            .about-content { flex-direction: column; }
+            .process-steps { flex-direction: column; gap: 40px; }
+            .process-steps::before { display: none; }
+            .contact-wrapper { flex-direction: column; }
+            .section { padding: 80px 20px; }
+            .console-body { min-height: 300px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="cursor"></div>
+    <div id="cursor-dot"></div>
+
+    <canvas id="matrix-canvas"></canvas>
+    <canvas id="particles-canvas"></canvas>
+
+    <div id="boot-screen">
+        <div id="boot-text"></div>
+        <div class="boot-progress">
+            <div class="boot-progress-bar" id="boot-bar"></div>
+        </div>
+    </div>
+
+    <div class="scanline"></div>
+    <div class="crt-vignette"></div>
+    <div class="crt-flicker"></div>
+    <div id="glitch-overlay"></div>
+
+    <div class="content" id="main-content" style="opacity:0;">
+        <nav class="navbar">
+            <div class="nav-logo">GUK<span>ASYAN</span></div>
+            <ul class="nav-menu">
+                <li class="nav-item">
+                    <a href="#hero" class="nav-link">Главная</a>
+                </li>
+                <li class="nav-item">
+                    <a href="#console-section" class="nav-link">Терминал <span class="arrow">&#9660;</span></a>
+                    <div class="dropdown">
+                        <a href="#console-section" class="dropdown-item">
+                            <div class="dropdown-icon">&#9654;</div>
+                            <div>
+                                <div class="dropdown-label">Интерактивная консоль</div>
+                                <div class="dropdown-desc">Вводите команды для навигации</div>
+                            </div>
+                        </a>
+                        <div class="dropdown-sep"></div>
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#60;/&#62;</div>
+                            <div>
+                                <div class="dropdown-label">Услуги</div>
+                                <div class="dropdown-desc">Что я могу предложить</div>
+                            </div>
+                        </a>
+                        <a href="#skills" class="dropdown-item">
+                            <div class="dropdown-icon">&#9881;</div>
+                            <div>
+                                <div class="dropdown-label">Навыки и стек</div>
+                                <div class="dropdown-desc">Технологии и инструменты</div>
+                            </div>
+                        </a>
+                    </div>
+                </li>
+                <li class="nav-item">
+                    <a href="#services" class="nav-link">Услуги <span class="arrow">&#9660;</span></a>
+                    <div class="dropdown">
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#60;/&#62;</div>
+                            <div>
+                                <div class="dropdown-label">Лендинги под ключ</div>
+                                <div class="dropdown-desc">Продающие одностраничные сайты</div>
+                            </div>
+                        </a>
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#127760;</div>
+                            <div>
+                                <div class="dropdown-label">Многостраничные сайты</div>
+                                <div class="dropdown-desc">Корпоративные порталы</div>
+                            </div>
+                        </a>
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#128269;</div>
+                            <div>
+                                <div class="dropdown-label">SEO-оптимизация</div>
+                                <div class="dropdown-desc">Продвижение в поиске</div>
+                            </div>
+                        </a>
+                        <div class="dropdown-sep"></div>
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#128396;</div>
+                            <div>
+                                <div class="dropdown-label">UI/UX Дизайн</div>
+                                <div class="dropdown-desc">Дизайн интерфейсов</div>
+                            </div>
+                        </a>
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#9889;</div>
+                            <div>
+                                <div class="dropdown-label">Оптимизация</div>
+                                <div class="dropdown-desc">Скорость и производительность</div>
+                            </div>
+                        </a>
+                        <a href="#services" class="dropdown-item">
+                            <div class="dropdown-icon">&#128736;</div>
+                            <div>
+                                <div class="dropdown-label">Поддержка</div>
+                                <div class="dropdown-desc">Техническая поддержка сайтов</div>
+                            </div>
+                        </a>
+                    </div>
+                </li>
+                <li class="nav-item">
+                    <a href="#process" class="nav-link">Процесс</a>
+                </li>
+                <li class="nav-item">
+                    <a href="#faq" class="nav-link">FAQ</a>
+                </li>
+                <li class="nav-item">
+                    <a href="#contact" class="nav-link">Контакты</a>
+                </li>
+            </ul>
+            <button class="burger" id="burger" aria-label="Menu">
+                <span></span><span></span><span></span>
+            </button>
+        </nav>
+
+        <div class="mobile-menu" id="mobile-menu">
+            <a href="#hero">Главная</a>
+            <a href="#console-section">Терминал</a>
+            <a href="#services">Услуги</a>
+            <a href="#skills">Навыки</a>
+            <a href="#process">Процесс</a>
+            <a href="#faq">FAQ</a>
+            <a href="#contact">Контакты</a>
+        </div>
+
+        <!-- HERO -->
+        <section class="hero" id="hero">
+            <div class="hero-content">
+                <div class="hero-photo">
+                    <div class="hero-photo-ring"></div>
+                    <div class="hero-photo-ring"></div>
+                    <div class="hero-photo-ring"></div>
+                    <div class="hero-photo-wrapper">
+                        <img src="photo_2025-10-30_17-46-13.jpg" alt="Гукасян Артём Сергеевич" onerror="this.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 300 300%22><rect fill=%22%230a0a0a%22 width=%22300%22 height=%22300%22/><text x=%22150%22 y=%22160%22 font-size=%2280%22 fill=%22%2300ff41%22 text-anchor=%22middle%22 font-family=%22monospace%22>GA</text></svg>'">
+                    </div>
+                </div>
+                <div class="hero-text">
+                    <div class="hero-subtitle" id="hero-subtitle"></div>
+                    <h1 class="hero-name">
+                        <span class="hero-name-main" id="hero-name"></span>
+                        <span class="hero-name-glitch r" aria-hidden="true" id="hero-name-r"></span>
+                        <span class="hero-name-glitch b" aria-hidden="true" id="hero-name-b"></span>
+                    </h1>
+                    <div class="hero-lastname" id="hero-lastname"></div>
+                    <p class="hero-tagline" id="hero-tagline"></p>
+                    <div class="hero-stats">
+                        <div class="stat">
+                            <div class="stat-number" data-target="28">0</div>
+                            <div class="stat-label">Лет</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-number" data-target="50" data-suffix="+">0</div>
+                            <div class="stat-label">Проектов</div>
+                        </div>
+                        <div class="stat">
+                            <div class="stat-number" data-target="100" data-suffix="%">0</div>
+                            <div class="stat-label">Отдача</div>
+                        </div>
+                    </div>
+                    <div class="hero-buttons" id="hero-buttons" style="opacity:0;">
+                        <a href="#contact" class="btn btn-primary">Связаться</a>
+                        <a href="#services" class="btn btn-outline">Услуги</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- INTERACTIVE CONSOLE -->
+        <section class="console-section" id="console-section">
+            <div class="section-header fade-in">
+                <div class="section-label">// Интерактивный терминал</div>
+                <h2 class="section-title"><span>Моя</span> консоль</h2>
+                <div class="section-line"></div>
+            </div>
+            <div class="console-wrapper fade-in">
+                <div class="console-container">
+                    <div class="console-header">
+                        <div class="console-dot r"></div>
+                        <div class="console-dot y"></div>
+                        <div class="console-dot gn"></div>
+                        <div class="console-tabs">
+                            <div class="console-tab active">main.sh</div>
+                            <div class="console-tab">logs</div>
+                            <div class="console-tab">about</div>
+                        </div>
+                        <span class="console-title">gukasyan@dev:~</span>
+                    </div>
+                    <div class="console-body" id="console-body">
+                        <div class="console-output" style="padding-left:0;">
+<span class="cyan">╔══════════════════════════════════════════════════════════╗</span>
+<span class="cyan">║</span>  <span class="white">ГУКАСЯН АРТЁМ СЕРГЕЕВИЧ</span> — Веб-разработчик        <span class="cyan">║</span>
+<span class="cyan">║</span>  <span class="dim">Интерактивный терминал v2.0</span>                          <span class="cyan">║</span>
+<span class="cyan">╚══════════════════════════════════════════════════════════╝</span>
+                        </div>
+                        <div class="console-output" style="padding-left:0;margin-top:5px;">
+<span class="dim">Введите <span class="green">help</span> для списка команд или начните знакомство.</span>
+                        </div>
+                    </div>
+                    <div class="console-input-line">
+                        <span class="console-prompt">gukasyan@dev:~$</span>
+                        <input type="text" class="console-input" id="console-input" autocomplete="off" spellcheck="false" autofocus placeholder="Введите команду...">
+                    </div>
+                    <div class="console-status">
+                        <div class="console-status-bar">
+                            <div class="status-block"></div>
+                            <div class="status-block"></div>
+                            <div class="status-block"></div>
+                            <div class="status-block"></div>
+                        </div>
+                        <span id="console-coords">0, 0</span>
+                        <span>UTF-8 | bash</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SERVICES -->
+        <section class="section" id="services">
+            <div class="section-header fade-in">
+                <div class="section-label">// Услуги</div>
+                <h2 class="section-title">Что я <span>делаю</span></h2>
+                <div class="section-line"></div>
+            </div>
+            <div class="services-grid">
+                <div class="service-card fade-in">
+                    <span class="service-icon">&#60;/&#62;</span>
+                    <div class="service-number">01</div>
+                    <h3 class="service-title">Лендинги под ключ</h3>
+                    <p class="service-desc">Продающие одностраничные сайты с уникальным дизайном, адаптивной вёрсткой и высокой конверсией</p>
+                    <div class="service-tags">
+                        <span class="service-tag">React</span>
+                        <span class="service-tag">Next.js</span>
+                        <span class="service-tag">Адаптив</span>
+                    </div>
+                </div>
+                <div class="service-card fade-in">
+                    <span class="service-icon">&#127760;</span>
+                    <div class="service-number">02</div>
+                    <h3 class="service-title">Многостраничные сайты</h3>
+                    <p class="service-desc">Корпоративные сайты, порталы и интернет-магазины с продуманной архитектурой и UX</p>
+                    <div class="service-tags">
+                        <span class="service-tag">CMS</span>
+                        <span class="service-tag">SSR</span>
+                        <span class="service-tag">API</span>
+                    </div>
+                </div>
+                <div class="service-card fade-in">
+                    <span class="service-icon">&#128269;</span>
+                    <div class="service-number">03</div>
+                    <h3 class="service-title">SEO-оптимизация</h3>
+                    <p class="service-desc">Комплексная SEO-настройка: мета-теги, семантика, скорость, структура — для топа в поиске</p>
+                    <div class="service-tags">
+                        <span class="service-tag">On-page</span>
+                        <span class="service-tag">Speed</span>
+                        <span class="service-tag">Schema</span>
+                    </div>
+                </div>
+                <div class="service-card fade-in">
+                    <span class="service-icon">&#128396;</span>
+                    <div class="service-number">04</div>
+                    <h3 class="service-title">UI/UX Дизайн</h3>
+                    <p class="service-desc">Создание интерфейсов, которые нравятся пользователям: логичных, красивых и удобных</p>
+                    <div class="service-tags">
+                        <span class="service-tag">Figma</span>
+                        <span class="service-tag">Прототип</span>
+                        <span class="service-tag">UX</span>
+                    </div>
+                </div>
+                <div class="service-card fade-in">
+                    <span class="service-icon">&#9889;</span>
+                    <div class="service-number">05</div>
+                    <h3 class="service-title">Оптимизация скорости</h3>
+                    <p class="service-desc">Аудит производительности, оптимизация загрузки и Core Web Vitals для максимальной скорости</p>
+                    <div class="service-tags">
+                        <span class="service-tag">Lighthouse</span>
+                        <span class="service-tag">Lazy</span>
+                        <span class="service-tag">CDN</span>
+                    </div>
+                </div>
+                <div class="service-card fade-in">
+                    <span class="service-icon">&#128736;</span>
+                    <div class="service-number">06</div>
+                    <h3 class="service-title">Поддержка и доработка</h3>
+                    <p class="service-desc">Техническая поддержка, обновления, добавление нового функционала и рефакторинг</p>
+                    <div class="service-tags">
+                        <span class="service-tag">CI/CD</span>
+                        <span class="service-tag">Мониторинг</span>
+                        <span class="service-tag">Fix</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SKILLS -->
+        <section class="section" id="skills">
+            <div class="section-header fade-in">
+                <div class="section-label">// Технологии</div>
+                <h2 class="section-title">Мой <span>стек</span></h2>
+                <div class="section-line"></div>
+            </div>
+            <div class="skills-grid fade-in" id="skills-grid">
+                <div class="skill-item" data-level="95">
+                    <span class="skill-icon">&#60;/&#62;</span>
+                    <div class="skill-name">HTML5</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="92">
+                    <span class="skill-icon">&#127912;</span>
+                    <div class="skill-name">CSS3 / SCSS</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="90">
+                    <span class="skill-icon">&#9881;</span>
+                    <div class="skill-name">JavaScript</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="88">
+                    <span class="skill-icon">&#9883;</span>
+                    <div class="skill-name">React</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="85">
+                    <span class="skill-icon">&#128640;</span>
+                    <div class="skill-name">Next.js</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="82">
+                    <span class="skill-icon">&#128206;</span>
+                    <div class="skill-name">Node.js</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="80">
+                    <span class="skill-icon">&#128451;</span>
+                    <div class="skill-name">Базы данных</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+                <div class="skill-item" data-level="90">
+                    <span class="skill-icon">&#127760;</span>
+                    <div class="skill-name">SEO</div>
+                    <div class="skill-bar"><div class="skill-bar-fill"></div></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PROCESS -->
+        <section class="section" id="process">
+            <div class="section-header fade-in">
+                <div class="section-label">// Как я работаю</div>
+                <h2 class="section-title">Процесс <span>работы</span></h2>
+                <div class="section-line"></div>
+            </div>
+            <div class="process-steps fade-in">
+                <div class="process-step">
+                    <div class="step-number">01</div>
+                    <h3 class="step-title">Бриф</h3>
+                    <p class="step-desc">Обсуждаем задачи, целевую аудиторию и желаемый результат</p>
+                </div>
+                <div class="process-step">
+                    <div class="step-number">02</div>
+                    <h3 class="step-title">Дизайн</h3>
+                    <p class="step-desc">Создаю макет, согласовываем визуальную концепцию</p>
+                </div>
+                <div class="process-step">
+                    <div class="step-number">03</div>
+                    <h3 class="step-title">Разработка</h3>
+                    <p class="step-desc">Вёрстка, программирование, наполнение контентом</p>
+                </div>
+                <div class="process-step">
+                    <div class="step-number">04</div>
+                    <h3 class="step-title">Запуск</h3>
+                    <p class="step-desc">Тестирование, SEO-настройка, деплой на хостинг</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- FAQ -->
+        <section class="section" id="faq">
+            <div class="section-header fade-in">
+                <div class="section-label">// Частые вопросы</div>
+                <h2 class="section-title"><span>FAQ</span></h2>
+                <div class="section-line"></div>
+            </div>
+            <div class="faq-list fade-in">
+                <div class="faq-item">
+                    <div class="faq-question">
+                        <span class="faq-q-text">Сколько стоит создание лендинга?</span>
+                        <div class="faq-toggle">+</div>
+                    </div>
+                    <div class="faq-answer">
+                        <div class="faq-answer-inner">Стоимость зависит от сложности, количества блоков и функционала. Базовый лендинг — от 15 000 руб. Точную стоимость обсуждаю после брифинга. Всегда честно и прозрачно.</div>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">
+                        <span class="faq-q-text">Какие сроки разработки?</span>
+                        <div class="faq-toggle">+</div>
+                    </div>
+                    <div class="faq-answer">
+                        <div class="faq-answer-inner">Лендинг — от 5 до 10 дней. Многостраничный сайт — от 2 недель. Сроки зависят от объёма и готовности контента. Всегда выполняю в срок.</div>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">
+                        <span class="faq-q-text">Что входит в «под ключ»?</span>
+                        <div class="faq-toggle">+</div>
+                    </div>
+                    <div class="faq-answer">
+                        <div class="faq-answer-inner">Всё: дизайн, вёрстка, программирование, SEO-настройка, подключение аналитики, адаптив под все устройства, деплой на хостинг. Вы получаете готовый работающий сайт.</div>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">
+                        <span class="faq-q-text">Есть ли поддержка после запуска?</span>
+                        <div class="faq-toggle">+</div>
+                    </div>
+                    <div class="faq-answer">
+                        <div class="faq-answer-inner">Да! Первый месяц бесплатной поддержки. Дальше — по договорённости. Быстро реагирую на вопросы, вношу правки, слежу за работоспособностью.</div>
+                    </div>
+                </div>
+                <div class="faq-item">
+                    <div class="faq-question">
+                        <span class="faq-q-text">Какие технологии вы используете?</span>
+                        <div class="faq-toggle">+</div>
+                    </div>
+                    <div class="faq-answer">
+                        <div class="faq-answer-inner">React, Next.js, Node.js, HTML5/CSS3, JavaScript/TypeScript. Для простых проектов — чистый HTML/CSS/JS. Подбираю стек под задачи проекта.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONTACT -->
+        <section class="section" id="contact">
+            <div class="section-header fade-in">
+                <div class="section-label">// Связаться</div>
+                <h2 class="section-title">Начнём <span>проект</span></h2>
+                <div class="section-line"></div>
+            </div>
+            <div class="contact-wrapper fade-in">
+                <div class="contact-info">
+                    <div class="contact-item">
+                        <div class="contact-icon-box">&#128231;</div>
+                        <div>
+                            <div class="contact-label">Email</div>
+                            <div class="contact-value"><a href="mailto:artem@gukasyan.dev">artem@gukasyan.dev</a></div>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon-box">&#128222;</div>
+                        <div>
+                            <div class="contact-label">Телефон</div>
+                            <div class="contact-value"><a href="tel:+7XXXXXXXXXX">+7 (XXX) XXX-XX-XX</a></div>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon-box">&#128172;</div>
+                        <div>
+                            <div class="contact-label">Telegram</div>
+                            <div class="contact-value"><a href="https://t.me/gukasyan">@gukasyan</a></div>
+                        </div>
+                    </div>
+                    <div class="contact-item">
+                        <div class="contact-icon-box">&#128205;</div>
+                        <div>
+                            <div class="contact-label">Локация</div>
+                            <div class="contact-value">Россия, удалённо</div>
+                        </div>
+                    </div>
+                </div>
+                <form class="contact-form" onsubmit="handleSubmit(event)">
+                    <div class="form-group">
+                        <label class="form-label">Ваше имя</label>
+                        <input type="text" class="form-input" placeholder="Как к вам обращаться?" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Email или телефон</label>
+                        <input type="text" class="form-input" placeholder="Куда ответить?" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Сообщение</label>
+                        <textarea class="form-textarea" placeholder="Расскажите о вашем проекте..." required></textarea>
+                    </div>
+                    <button type="submit" class="btn-submit">Отправить сообщение</button>
+                </form>
+            </div>
+        </section>
+
+        <footer class="footer">
+            <p class="footer-text">
+                &copy; 2026 Гукасян Артём — designed with <span class="heart">&#9829;</span> и кодом
+            </p>
+        </footer>
+    </div>
+
+    <script>
+    (function() {
+        const $ = s => document.querySelector(s);
+        const $$ = s => document.querySelectorAll(s);
+
+        // ===== CUSTOM CURSOR =====
+        const cursor = $('#cursor');
+        const cursorDot = $('#cursor-dot');
+        let cx = 0, cy = 0, dx = 0, dy = 0;
+
+        document.addEventListener('mousemove', e => {
+            cx = e.clientX;
+            cy = e.clientY;
+            cursorDot.style.left = cx - 2 + 'px';
+            cursorDot.style.top = cy - 2 + 'px';
+            const el = document.elementFromPoint(cx, cy);
+            if (el && (el.tagName === 'A' || el.tagName === 'BUTTON' || el.closest('a') || el.closest('button') || el.classList.contains('faq-question'))) {
+                cursor.classList.add('hover');
+            } else {
+                cursor.classList.remove('hover');
+            }
+        });
+
+        function animateCursor() {
+            dx += (cx - dx) * 0.15;
+            dy += (cy - dy) * 0.15;
+            cursor.style.left = dx - 10 + 'px';
+            cursor.style.top = dy - 10 + 'px';
+            requestAnimationFrame(animateCursor);
+        }
+        animateCursor();
+
+        // ===== MATRIX RAIN =====
+        const canvas = $('#matrix-canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const chars = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEF<>/{}[]|=+*&^%$#@!';
+        const charArr = chars.split('');
+        const fontSize = 14;
+        let columns = Math.floor(canvas.width / fontSize);
+        let drops = [];
+        for (let i = 0; i < columns; i++) drops[i] = Math.random() * -100;
+
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.06)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.font = fontSize + 'px monospace';
+            for (let i = 0; i < drops.length; i++) {
+                const ch = charArr[Math.floor(Math.random() * charArr.length)];
+                const x = i * fontSize;
+                const y = drops[i] * fontSize;
+                const bright = Math.random();
+                if (bright > 0.96) ctx.fillStyle = '#fff';
+                else if (bright > 0.85) ctx.fillStyle = '#39ff14';
+                else ctx.fillStyle = 'rgba(0, 255, 65, 0.7)';
+                ctx.fillText(ch, x, y);
+                if (y > canvas.height && Math.random() > 0.975) drops[i] = 0;
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 50);
+
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            columns = Math.floor(canvas.width / fontSize);
+        });
+
+        // ===== PARTICLES =====
+        const pCanvas = $('#particles-canvas');
+        const pCtx = pCanvas.getContext('2d');
+        pCanvas.width = window.innerWidth;
+        pCanvas.height = window.innerHeight;
+
+        const particles = [];
+        for (let i = 0; i < 50; i++) {
+            particles.push({
+                x: Math.random() * pCanvas.width,
+                y: Math.random() * pCanvas.height,
+                vx: (Math.random() - 0.5) * 0.3,
+                vy: (Math.random() - 0.5) * 0.3,
+                size: Math.random() * 2 + 0.5,
+                opacity: Math.random() * 0.3 + 0.05
+            });
+        }
+
+        function drawParticles() {
+            pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                if (p.x < 0 || p.x > pCanvas.width) p.vx *= -1;
+                if (p.y < 0 || p.y > pCanvas.height) p.vy *= -1;
+                pCtx.beginPath();
+                pCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                pCtx.fillStyle = 'rgba(0, 255, 65, ' + p.opacity + ')';
+                pCtx.fill();
+            });
+            for (let i = 0; i < particles.length; i++) {
+                for (let j = i + 1; j < particles.length; j++) {
+                    const dx = particles[i].x - particles[j].x;
+                    const dy = particles[i].y - particles[j].y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 150) {
+                        pCtx.beginPath();
+                        pCtx.moveTo(particles[i].x, particles[i].y);
+                        pCtx.lineTo(particles[j].x, particles[j].y);
+                        pCtx.strokeStyle = 'rgba(0, 255, 65, ' + (0.03 * (1 - dist / 150)) + ')';
+                        pCtx.stroke();
+                    }
+                }
+            }
+            requestAnimationFrame(drawParticles);
+        }
+        drawParticles();
+
+        window.addEventListener('resize', () => {
+            pCanvas.width = window.innerWidth;
+            pCanvas.height = window.innerHeight;
+        });
+
+        // ===== BOOT SEQUENCE =====
+        const bootLines = [
+            { text: 'GUKASYAN OS v2.0.26 — Loading kernel...', delay: 80 },
+            { text: '[  OK  ] Initializing matrix subsystem', cls: 'ok', delay: 100 },
+            { text: '[  OK  ] Loading neural interface drivers', cls: 'ok', delay: 90 },
+            { text: '[ WARN ] Coffee level: 87%', cls: 'warn', delay: 120 },
+            { text: '[  OK  ] Mounting /dev/creativity', cls: 'ok', delay: 100 },
+            { text: '[  OK  ] Starting web-server daemon', cls: 'ok', delay: 80 },
+            { text: '[  OK  ] SEO-module loaded', cls: 'ok', delay: 90 },
+            { text: '[  OK  ] React compiler engaged', cls: 'ok', delay: 100 },
+            { text: '[  OK  ] CSS matrix renderer active', cls: 'ok', delay: 80 },
+            { text: '[ WARN ] Sleep mode: disabled', cls: 'warn', delay: 110 },
+            { text: '[  OK  ] Portfolio data synced', cls: 'ok', delay: 90 },
+            { text: '[  OK  ] All systems operational', cls: 'ok', delay: 120 },
+            { text: '', delay: 60 },
+            { text: 'Welcome, user. Initializing interface...', delay: 200 },
+            { text: '', delay: 100 },
+            { text: '> Артём Гукасян — Веб-разработчик', delay: 150 },
+            { text: '> Создание сайтов. Лендинги. SEO. Под ключ.', delay: 150 },
+        ];
+
+        const bootText = $('#boot-text');
+        const bootBar = $('#boot-bar');
+        const bootScreen = $('#boot-screen');
+        let bootIndex = 0;
+        let bootCharIndex = 0;
+        let currentBootLine = '';
+
+        function typeBootLine() {
+            if (bootIndex >= bootLines.length) {
+                bootBar.style.width = '100%';
+                setTimeout(() => {
+                    bootScreen.classList.add('hidden');
+                    $('#main-content').style.opacity = '1';
+                    setTimeout(() => startHeroAnimation(), 300);
+                }, 500);
+                return;
+            }
+
+            const line = bootLines[bootIndex];
+            const progress = ((bootIndex + 1) / bootLines.length) * 100;
+            bootBar.style.width = progress + '%';
+
+            if (bootCharIndex < line.text.length) {
+                currentBootLine += line.text[bootCharIndex];
+                renderBootText();
+                bootCharIndex++;
+                setTimeout(typeBootLine, 15 + Math.random() * 25);
+            } else {
+                bootIndex++;
+                bootCharIndex = 0;
+                currentBootLine = '';
+                setTimeout(typeBootLine, line.delay);
+            }
+        }
+
+        function renderBootText() {
+            const lines = bootLines.slice(0, bootIndex).concat([{
+                text: currentBootLine,
+                cls: bootLines[bootIndex]?.cls || ''
+            }]);
+            const rendered = lines.filter(l => l.text !== '').map(l => {
+                const cls = l.cls ? ' class="' + l.cls + '"' : '';
+                return '<div' + cls + '>' + l.text + '</div>';
+            }).join('');
+            bootText.innerHTML = rendered;
+            bootText.scrollTop = bootText.scrollHeight;
+        }
+
+        typeBootLine();
+
+        // ===== HERO ANIMATION =====
+        function startHeroAnimation() {
+            typeText('hero-subtitle', 'ВЕБ-РАЗРАБОТЧИК / FULL-STACK / SEO-ЭКСПЕРТ', 40, () => {
+                typeText('hero-name', 'Артём Гукасян', 60, () => {
+                    const nameEl = $('#hero-name');
+                    const text = nameEl.textContent;
+                    $('#hero-name-r').textContent = text;
+                    $('#hero-name-b').textContent = text;
+                    typeText('hero-lastname', 'Сергеевич', 70, () => {
+                        const tagline = 'Создаю <span class="hl">современные сайты</span> и <span class="hl">лендинги под ключ</span>. SEO-оптимизация, уникальный дизайн и технологии, которые работают на ваш результат.';
+                        typeHTML('hero-tagline', tagline, 20, () => {
+                            $('#hero-buttons').style.opacity = '1';
+                            $('#hero-buttons').style.transition = 'opacity 0.8s ease';
+                            animateCounters();
+                        });
+                    });
+                });
+            });
+        }
+
+        function typeText(elId, text, speed, callback) {
+            const el = $('#' + elId);
+            let i = 0;
+            function t() {
+                if (i < text.length) {
+                    el.textContent += text[i];
+                    i++;
+                    setTimeout(t, speed + Math.random() * 20);
+                } else if (callback) {
+                    callback();
+                }
+            }
+            t();
+        }
+
+        function typeHTML(elId, html, speed, callback) {
+            const el = $('#' + elId);
+            let i = 0;
+            let plain = html.replace(/<[^>]*>/g, '');
+            let charIndex = 0;
+            let inTag = false;
+            let built = '';
+            let plainCount = 0;
+
+            function t() {
+                if (charIndex >= html.length) {
+                    el.innerHTML = built;
+                    if (callback) callback();
+                    return;
+                }
+                if (html[charIndex] === '<') inTag = true;
+                if (inTag) {
+                    while (charIndex < html.length && inTag) {
+                        built += html[charIndex];
+                        if (html[charIndex] === '>') inTag = false;
+                        charIndex++;
+                    }
+                } else {
+                    built += html[charIndex];
+                    plainCount++;
+                    charIndex++;
+                }
+                el.innerHTML = built + '<span style="animation:blink 0.7s step-end infinite">|</span>';
+                setTimeout(t, inTag ? 0 : speed + Math.random() * 15);
+            }
+            t();
+        }
+
+        function animateCounters() {
+            $$('.stat-number').forEach(el => {
+                const target = parseInt(el.dataset.target);
+                const suffix = el.dataset.suffix || '';
+                let current = 0;
+                const step = Math.ceil(target / 40);
+                const interval = setInterval(() => {
+                    current += step;
+                    if (current >= target) {
+                        current = target;
+                        clearInterval(interval);
+                    }
+                    el.textContent = current + suffix;
+                }, 40);
+            });
+        }
+
+        // ===== GLITCH EFFECT =====
+        function triggerGlitch() {
+            const overlay = $('#glitch-overlay');
+            overlay.classList.remove('active');
+            void overlay.offsetWidth;
+            overlay.classList.add('active');
+            setTimeout(() => overlay.classList.remove('active'), 300);
+        }
+
+        setInterval(() => {
+            if (Math.random() > 0.7) triggerGlitch();
+        }, 4000);
+
+        // Random micro-glitch on service cards
+        setInterval(() => {
+            const cards = $$('.service-card, .skill-item, .process-step');
+            if (cards.length) {
+                const card = cards[Math.floor(Math.random() * cards.length)];
+                card.style.transform = `translate(${(Math.random()-0.5)*3}px, ${(Math.random()-0.5)*3}px)`;
+                setTimeout(() => { card.style.transform = ''; }, 100);
+            }
+        }, 3000);
+
+        // ===== INTERACTIVE CONSOLE =====
+        const consoleBody = $('#console-body');
+        const consoleInput = $('#console-input');
+        const commandHistory = [];
+        let historyIndex = -1;
+
+        const consoleCommands = {
+            help: () => `<span class="cyan">Доступные команды:</span>
+  <span class="green">help</span>      — показать список команд
+  <span class="green">about</span>     — информация обо мне
+  <span class="green">skills</span>    — мой стек технологий
+  <span class="green">services</span>  — список услуг
+  <span class="green">price</span>     — ориентировочные цены
+  <span class="green">contact</span>   — контактная информация
+  <span class="green">projects</span>  — количество проектов
+  <span class="green">matrix</span>    — включить усиленный режим Матрицы
+  <span class="green">coffee</span>    — мой текущий статус
+  <span class="green">clear</span>     — очистить консоль
+  <span class="green">neofetch</span>  — системная информация`,
+
+            about: () => `<span class="white">╔══════════════════════════════════╗</span>
+<span class="white">║</span>  <span class="green">Гукасян Артём Сергеевич</span>       <span class="white">║</span>
+<span class="white">║</span>  28 лет                         <span class="white">║</span>
+<span class="white">║</span>  Веб-разработчик / Full-Stack    <span class="white">║</span>
+<span class="white">╚══════════════════════════════════╝</span>
+
+<span class="dim">Специализация:</span> Создание сайтов и лендингов под ключ
+<span class="dim">Опыт:</span> 5+ лет в коммерческой веб-разработке
+<span class="dim">Подход:</span> Полный цикл — от идеи до запуска и SEO
+<span class="dim">Миссия:</span> Делать интернет быстрее, красивее и эффективнее`,
+
+            skills: () => `<span class="cyan">Технологический стек:</span>
+
+  <span class="green">HTML5/CSS3</span>  <span class="dim">████████████████████░</span> 95%
+  <span class="green">JavaScript</span>  <span class="dim">███████████████████░░</span> 90%
+  <span class="green">React</span>       <span class="dim">██████████████████░░░</span> 88%
+  <span class="green">Next.js</span>     <span class="dim">█████████████████░░░░</span> 85%
+  <span class="green">Node.js</span>     <span class="dim">████████████████░░░░░</span> 82%
+  <span class="green">TypeScript</span>  <span class="dim">██████████████████░░░</span> 87%
+  <span class="green">SEO</span>         <span class="dim">███████████████████░░</span> 90%
+  <span class="green">Git/CI-CD</span>   <span class="dim">█████████████████░░░░</span> 85%`,
+
+            services: () => `<span class="cyan">Услуги:</span>
+
+  <span class="green">01.</span> Лендинги под ключ
+  <span class="green">02.</span> Многостраничные сайты
+  <span class="green">03.</span> SEO-оптимизация
+  <span class="green">04.</span> UI/UX Дизайн
+  <span class="green">05.</span> Оптимизация скорости
+  <span class="green">06.</span> Поддержка и доработка
+
+<span class="dim">Каждый проект — полный цикл: дизайн → код → SEO → запуск</span>`,
+
+            price: () => `<span class="cyan">Ориентировочные цены:</span>
+
+  <span class="green">Лендинг</span>            от 15 000 ₽
+  <span class="green">Многостраничный</span>    от 30 000 ₽
+  <span class="green">Интернет-магазин</span>   от 50 000 ₽
+  <span class="green">SEO-оптимизация</span>    от 5 000 ₽
+  <span class="green">Поддержка/мес</span>      от 3 000 ₽
+
+<span class="dim">Точная стоимость после обсуждения проекта.</span>
+<span class="dim">Напишите мне — обсудим!</span>`,
+
+            contact: () => `<span class="cyan">Контакты:</span>
+
+  <span class="green">Email:</span>    artem@gukasyan.dev
+  <span class="green">Telegram:</span> @gukasyan
+  <span class="green">Телефон:</span>  +7 (XXX) XXX-XX-XX
+  <span class="green">Локация:</span>  Россия, удалённо
+
+<span class="dim">Лучший способ связаться — Telegram. Отвечаю быстро.</span>`,
+
+            projects: () => `<span class="cyan">Статистика проектов:</span>
+
+  <span class="green">Всего выполнено:</span>  50+
+  <span class="green">Лендингов:</span>        25+
+  <span class="green">Сайтов:</span>           15+
+  <span class="green">SEO-проектов:</span>     20+
+  <span class="green">Довольных клиентов:</span> <span class="white">100%</span>
+
+<span class="dim">Каждый проект — это история успеха клиента.</span>`,
+
+            matrix: () => {
+                const mc = $('#matrix-canvas');
+                mc.style.opacity = '0.5';
+                triggerGlitch();
+                setTimeout(() => triggerGlitch(), 300);
+                setTimeout(() => triggerGlitch(), 600);
+                setTimeout(() => { mc.style.opacity = '0.12'; }, 3000);
+                return `<span class="red">⚠ MATRIX MODE ACTIVATED ⚠</span>
+
+<span class="green">Wake up, Neo...</span>
+<span class="green">The Matrix has you...</span>
+<span class="green">Follow the white rabbit.</span>
+
+<span class="dim">[Режим усиленной Матрицы активирован на 3 секунды]</span>`;
+            },
+
+            coffee: () => {
+                const status = Math.random() > 0.5 ? 'В процессе кодинга' : 'Пью кофе';
+                return `<span class="cyan">Текущий статус:</span>
+
+  <span class="green">▼ ${status}</span>
+  <span class="dim">Кофе: ████████░░ 80%</span>
+  <span class="dim">Мотивация: ██████████ 100%</span>
+  <span class="dim">Готовность к проектам: ДА</span>`;
+            },
+
+            clear: () => {
+                consoleBody.innerHTML = '';
+                return null;
+            },
+
+            neofetch: () => `<span class="green">       ▄▄▄▄▄▄▄</span>         <span class="cyan">gukasyan@dev</span>
+<span class="green">     ██▀▀▀▀▀▀▀██</span>       ──────────────
+<span class="green">   ▐█  █</span><span class="white">GA</span><span class="green">█  ▐█</span>       <span class="cyan">OS:</span> GUKASYAN OS v2.0
+<span class="green">   ▐█ █</span><span class="white">DEV</span><span class="green">█  ▐█</span>       <span class="cyan">Host:</span> Артём Гукасян
+<span class="green">   ▐█  █</span><span class="white">██</span><span class="green">█  ▐█</span>       <span class="cyan">Kernel:</span> React/Next.js
+<span class="green">   ▐█       ▐█</span>       <span class="cyan">Uptime:</span> 28 years
+<span class="green">   ▐█▄▄▄▄▄▄▄▄█</span>       <span class="cyan">Shell:</span> Creative Bash
+<span class="green">     ▀▀▀▀▀▀▀▀▀</span>       <span class="cyan">Resolution:</span> Any device
+                       <span class="cyan">DE:</span> VS Code
+                       <span class="cyan">WM:</span> Full-Stack Manager
+                       <span class="cyan">CPU:</span> Coffee-Powered v8
+                       <span class="cyan">Memory:</span> Unlimited Ideas`
+        };
+
+        function appendConsoleLine(prompt, text) {
+            const div = document.createElement('div');
+            div.className = 'console-line';
+            div.innerHTML = '<span class="console-prompt">' + prompt + '</span><span class="console-cmd">' + escapeHtml(text) + '</span>';
+            consoleBody.appendChild(div);
+        }
+
+        function appendConsoleOutput(html) {
+            if (!html) return;
+            const div = document.createElement('div');
+            div.className = 'console-output';
+            div.innerHTML = html;
+            consoleBody.appendChild(div);
+        }
+
+        function escapeHtml(t) {
+            return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        }
+
+        consoleInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                const cmd = this.value.trim().toLowerCase();
+                if (!cmd) return;
+                commandHistory.push(cmd);
+                historyIndex = commandHistory.length;
+                appendConsoleLine('gukasyan@dev:~$', this.value.trim());
+
+                const handler = consoleCommands[cmd];
+                if (handler) {
+                    const result = handler();
+                    if (result) appendConsoleOutput(result);
+                } else if (cmd === '') {
+                    // skip
+                } else {
+                    appendConsoleOutput(`<span class="red">Команда не найдена: ${escapeHtml(cmd)}</span>
+<span class="dim">Введите <span class="green">help</span> для списка доступных команд.</span>`);
+                }
+
+                this.value = '';
+                consoleBody.scrollTop = consoleBody.scrollHeight;
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (historyIndex > 0) {
+                    historyIndex--;
+                    consoleInput.value = commandHistory[historyIndex];
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (historyIndex < commandHistory.length - 1) {
+                    historyIndex++;
+                    consoleInput.value = commandHistory[historyIndex];
+                } else {
+                    historyIndex = commandHistory.length;
+                    consoleInput.value = '';
+                }
+            }
+        });
+
+        $('#console-coords').textContent = Math.floor(Math.random()*80) + ', ' + Math.floor(Math.random()*24);
+
+        // ===== SCROLL ANIMATIONS =====
+        const fadeElements = $$('.fade-in');
+        const observer = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('visible');
+                }
+            });
+        }, { threshold: 0.1 });
+        fadeElements.forEach(el => observer.observe(el));
+
+        // Skill bars
+        const skillsObserver = new IntersectionObserver(entries => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    const items = entry.target.querySelectorAll('.skill-item');
+                    items.forEach((item, i) => {
+                        setTimeout(() => {
+                            item.querySelector('.skill-bar-fill').style.width = item.dataset.level + '%';
+                        }, i * 100);
+                    });
+                    skillsObserver.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.2 });
+        const sg = $('#skills-grid');
+        if (sg) skillsObserver.observe(sg);
+
+        // ===== FAQ =====
+        $$('.faq-question').forEach(q => {
+            q.addEventListener('click', function() {
+                const item = this.parentElement;
+                const wasActive = item.classList.contains('active');
+                $$('.faq-item').forEach(i => i.classList.remove('active'));
+                if (!wasActive) item.classList.add('active');
+            });
+        });
+
+        // ===== SMOOTH SCROLL =====
+        document.addEventListener('click', function(e) {
+            const link = e.target.closest('a[href^="#"]');
+            if (link) {
+                e.preventDefault();
+                const target = $(link.getAttribute('href'));
+                if (target) {
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    // Close mobile menu
+                    $('#mobile-menu').classList.remove('active');
+                    $('#burger').classList.remove('active');
+                }
+            }
+        });
+
+        // ===== BURGER =====
+        $('#burger').addEventListener('click', function() {
+            this.classList.toggle('active');
+            $('#mobile-menu').classList.toggle('active');
+        });
+
+        // ===== NAVBAR SCROLL =====
+        window.addEventListener('scroll', () => {
+            const nav = $('.navbar');
+            if (window.scrollY > 50) nav.style.borderBottomColor = 'rgba(0,255,65,0.3)';
+            else nav.style.borderBottomColor = 'rgba(0,255,65,0.15)';
+        });
+
+        // ===== FORM =====
+        window.handleSubmit = function(e) {
+            e.preventDefault();
+            const btn = e.target.querySelector('.btn-submit');
+            const orig = btn.textContent;
+            btn.textContent = '✓ Отправлено!';
+            btn.style.background = '#28c840';
+            btn.style.boxShadow = '0 0 50px rgba(40,200,64,0.5)';
+            setTimeout(() => {
+                btn.textContent = orig;
+                btn.style.background = '';
+                btn.style.boxShadow = '';
+                e.target.reset();
+            }, 2500);
+        };
+
+        // ===== RANDOM SCRAMBLE TEXT EFFECT =====
+        function scrambleText(el, finalText, duration) {
+            const chars = '!<>-_\\/[]{}—=+*^?#________';
+            let frame = 0;
+            const totalFrames = Math.ceil(duration / 30);
+            const steps = [];
+
+            for (let i = 0; i < finalText.length; i++) {
+                const from = Math.ceil(totalFrames * 0.3);
+                const to = Math.ceil(totalFrames * 0.3) + Math.floor(Math.random() * (totalFrames * 0.5));
+                steps.push({ from, to, char: finalText[i] });
+            }
+
+            const interval = setInterval(() => {
+                let output = '';
+                steps.forEach(s => {
+                    if (frame >= s.to) {
+                        output += s.char;
+                    } else if (frame >= s.from) {
+                        output += chars[Math.floor(Math.random() * chars.length)];
+                    } else {
+                        output += '';
+                    }
+                });
+                el.textContent = output;
+                frame++;
+                if (frame >= totalFrames) {
+                    clearInterval(interval);
+                    el.textContent = finalText;
+                }
+            }, 30);
+        }
+
+        // Scramble effect on nav logo hover
+        const navLogo = $('.nav-logo');
+        const originalLogo = navLogo.textContent;
+        navLogo.addEventListener('mouseenter', () => scrambleText(navLogo, originalLogo, 500));
+        navLogo.addEventListener('mouseleave', () => { navLogo.innerHTML = 'GUK<span>ASYAN</span>_'; });
+
+    })();
+    </script>
+</body>
+</html>
